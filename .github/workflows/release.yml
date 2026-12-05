@@ -1,0 +1,42 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify theme files
+        run: |
+          test -f themes/niru-jussi-salvia-nocturne.toml
+          test -f wallpapers/nirux-wallpaper-jussi-4k.png
+          test -f wallpapers/nirux-wallpaper-jussi-ultrawide-4k.png
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          theme = tomllib.loads(Path('themes/niru-jussi-salvia-nocturne.toml').read_text())
+          for key in ('name', 'background', 'foreground', 'muted', 'border', 'focus'):
+              assert key in theme
+          pack = tomllib.loads(Path('themepack.toml').read_text())
+          assert pack['schema'] == 1
+          PY
+      - name: Package
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          tmp=$(mktemp -d)
+          git archive --format=tar HEAD | tar -x -C "$tmp"
+          mkdir "$tmp/package"
+          cp -a "$tmp"/themes "$tmp"/wallpapers "$tmp"/themepack.toml "$tmp"/install.sh "$tmp"/uninstall.sh "$tmp"/README.md "$tmp/package/"
+          (cd "$tmp" && zip -qr "nirux-theme-jussi-$version.zip" package)
+          cp "$tmp/nirux-theme-jussi-$version.zip" .
+          sha256sum "nirux-theme-jussi-$version.zip" > SHA256SUMS
+          rm -rf "$tmp"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            nirux-theme-jussi-*.zip
+            SHA256SUMS
+          generate_release_notes: true
